@@ -1,0 +1,45 @@
+{
+  "__inputs": [],
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" }
+  ],
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Active Sessions",
+      "targets": [{ "expr": "ghostdeck_active_sessions", "legendFormat": "sessions" }],
+      "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 }
+    },
+    {
+      "id": 2, "type": "stat", "title": "WS Connections (Agent)",
+      "targets": [{ "expr": "ghostdeck_ws_connections{role='agent'}", "legendFormat": "agents" }],
+      "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 }
+    },
+    {
+      "id": 3, "type": "stat", "title": "WS Connections (Client)",
+      "targets": [{ "expr": "ghostdeck_ws_connections{role='client'}", "legendFormat": "clients" }],
+      "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Frame Relay Throughput (bytes/s)",
+      "targets": [{ "expr": "rate(ghostdeck_frame_relay_bytes_total[1m])", "legendFormat": "bytes/s" }],
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 6 }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Frame Drops / sec",
+      "targets": [{ "expr": "rate(ghostdeck_frame_drop_total[1m])", "legendFormat": "drops/s" }],
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 6 }
+    }
+  ],
+  "schemaVersion": 38,
+  "tags": ["ghostdeck"],
+  "title": "GhostDeck Overview",
+  "uid": "ghostdeck-overview",
+  "version": 1
+}

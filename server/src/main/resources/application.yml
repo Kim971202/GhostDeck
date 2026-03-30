@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: ghostdeck-server
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/ghostdeck?serverTimezone=UTC&characterEncoding=UTF-8}
+    username: ${SPRING_DATASOURCE_USERNAME:ghostdeck}
+    password: ${SPRING_DATASOURCE_PASSWORD:ghostdeck}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  data:
+    redis:
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: ${SPRING_REDIS_PORT:6379}
+      timeout: 2000ms
+
+server:
+  port: 8080
+
+jwt:
+  secret: ${JWT_SECRET:changeme-use-a-long-random-secret-in-production}
+  access-token-expiry-ms: 900000       # 15 minutes
+  refresh-token-expiry-ms: 604800000   # 7 days
+
+turn:
+  secret: ${TURN_SECRET:changeme-turn-secret}
+  url: ${TURN_URL:turn:turn.ghostdeck.io:3478}
+  credential-ttl-sec: 86400            # 24 hours
+
+ghostdeck:
+  websocket:
+    heartbeat-interval-sec: 5
+    session-suspend-timeout-sec: 30
+    send-buffer-warn-bytes: 524288     # 500 KB
+    send-buffer-drop-bytes: 2097152    # 2 MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  level:
+    com.ghostdeck: DEBUG
+    org.springframework.web.socket: INFO

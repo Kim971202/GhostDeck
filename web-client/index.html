@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GhostDeck</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<!-- ── Authentication ─────────────────────────────────────────── -->
+<section id="auth-section">
+  <div class="auth-box">
+    <h1>👻 GhostDeck</h1>
+    <input id="email"    type="email"    placeholder="Email"/>
+    <input id="password" type="password" placeholder="Password"/>
+    <button id="login-btn">Login</button>
+    <button id="signup-btn" style="background:#374151;margin-top:.5rem">Sign Up</button>
+    <p id="auth-error" style="color:#ef4444;font-size:.8rem;margin-top:.5rem;text-align:center"></p>
+  </div>
+</section>
+
+<!-- ── Device List ─────────────────────────────────────────────── -->
+<section id="device-section" class="hidden">
+  <h2>My Devices</h2>
+  <div id="device-list">Loading…</div>
+</section>
+
+<!-- ── Remote View ─────────────────────────────────────────────── -->
+<section id="remote-section" class="hidden">
+  <div id="remote-toolbar">
+    <span class="toolbar-info" id="toolbar-device-name">—</span>
+    <span class="toolbar-info" id="toolbar-latency">—</span>
+    <button id="disconnect-btn">Disconnect</button>
+    <button id="fullscreen-btn">Fullscreen</button>
+  </div>
+  <canvas id="screen-canvas"></canvas>
+</section>
+
+<!-- ── Connection Overlay ──────────────────────────────────────── -->
+<div id="connection-overlay" class="hidden">
+  <div class="spinner"></div>
+  <p id="overlay-msg">Connecting…</p>
+</div>
+
+<script src="app.js"             type="module"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# Environment secrets
+.env
+
+# Build outputs
+build/
+out/
+*.jar
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+
+# Gradle
+.gradle/
+gradle/wrapper/gradle-wrapper.jar
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Agent local config
+.ghostdeck/
+
+# Infra secrets
+infra/certs/
