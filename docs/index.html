@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RemoteLink — System Design Document</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #08090e;
+  --bg2:      #0f1118;
+  --bg3:      #161822;
+  --bg4:      #1e2030;
+  --border:   #252838;
+  --border2:  #353850;
+  --cyan:     #5de4c7;
+  --blue:     #89ddff;
+  --purple:   #c792ea;
+  --orange:   #f78c6c;
+  --yellow:   #ffcb6b;
+  --red:      #ff5572;
+  --green:    #c3e88d;
+  --pink:     #ff6b9d;
+  --text:     #d6deeb;
+  --text2:    #7e8aba;
+  --text3:    #4e5579;
+  --white:    #ffffff;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Noto Sans KR', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── SIDEBAR NAV ── */
+.layout { display: flex; min-height: 100vh; }
+
+.sidebar {
+  position: fixed;
+  top: 0; left: 0;
+  width: 280px;
+  height: 100vh;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  z-index: 100;
+  padding: 24px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+
+.sidebar-logo {
+  padding: 0 24px 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.sidebar-logo h2 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.sidebar-logo p {
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 4px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.nav-group { margin-bottom: 8px; }
+
+.nav-group-title {
+  padding: 8px 24px 4px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text3);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.nav-link {
+  display: block;
+  padding: 6px 24px 6px 32px;
+  font-size: 13px;
+  color: var(--text2);
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  border-left: 2px solid transparent;
+}
+
+.nav-link:hover { color: var(--text); background: rgba(93,228,199,0.04); }
+
+.nav-link.active {
+  color: var(--cyan);
+  border-left-color: var(--cyan);
+  background: rgba(93,228,199,0.06);
+}
+
+.nav-link .phase-dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+/* ── MAIN ── */
+.main {
+  margin-left: 280px;
+  flex: 1;
+  min-width: 0;
+}
+
+.main-content {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 48px 40px 120px;
+}
+
+/* ── SECTIONS ── */
+.section {
+  display: none;
+  animation: fadeUp 0.35s ease;
+}
+
+.section.active { display: block; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── TYPOGRAPHY ── */
+h1 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  color: var(--white);
+  margin-bottom: 8px;
+  letter-spacing: -0.5px;
+}
+
+h1 .accent { color: var(--cyan); }
+
+.subtitle {
+  color: var(--text2);
+  font-size: 14px;
+  margin-bottom: 36px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+h2 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--white);
+  margin: 40px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+h2 .tag {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+h3 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 24px 0 8px;
+}
+
+p { margin-bottom: 12px; font-size: 14px; }
+
+/* ── CODE BLOCKS ── */
+.codeblock {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 16px 0 20px;
+  overflow: hidden;
+}
+
+.codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text3);
+}
+
+.codeblock-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.codeblock-dots span {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+
+.codeblock pre {
+  padding: 20px;
+  overflow-x: auto;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.codeblock pre .cm { color: var(--text3); }
+.codeblock pre .kw { color: var(--purple); }
+.codeblock pre .fn { color: var(--blue); }
+.codeblock pre .str { color: var(--green); }
+.codeblock pre .num { color: var(--orange); }
+.codeblock pre .ann { color: var(--yellow); }
+.codeblock pre .type { color: var(--cyan); }
+.codeblock pre .hl { color: var(--pink); }
+
+/* ── CARDS ── */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 16px 0 24px;
+}
+
+.card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  transition: all 0.25s;
+}
+
+.card:hover {
+  border-color: var(--border2);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+}
+
+.card-icon {
+  font-size: 24px;
+  margin-bottom: 10px;
+}
+
+.card h4 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.card p {
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ── DIAGRAM ── */
+.diagram {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 32px 24px;
+  margin: 20px 0 28px;
+  overflow-x: auto;
+}
+
+.diagram-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text3);
+  text-align: center;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+}
+
+.diagram pre {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text2);
+  text-align: center;
+  white-space: pre;
+}
+
+.diagram pre .c1 { color: var(--cyan); font-weight: 600; }
+.diagram pre .c2 { color: var(--purple); font-weight: 600; }
+.diagram pre .c3 { color: var(--orange); font-weight: 600; }
+.diagram pre .c4 { color: var(--blue); font-weight: 600; }
+.diagram pre .c5 { color: var(--green); font-weight: 600; }
+.diagram pre .c6 { color: var(--yellow); font-weight: 600; }
+.diagram pre .c7 { color: var(--pink); font-weight: 600; }
+.diagram pre .dim { color: var(--text3); }
+
+/* ── TABLE ── */
+.table-wrap {
+  overflow-x: auto;
+  margin: 16px 0 24px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th {
+  background: var(--bg3);
+  padding: 12px 16px;
+  text-align: left;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text2);
+  vertical-align: top;
+}
+
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(93,228,199,0.02); }
+
+td:first-child {
+  font-family: 'IBM Plex Mono', monospace;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+code {
+  background: rgba(93,228,199,0.08);
+  color: var(--cyan);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+}
+
+.tag-v1 { display:inline-block; padding:2px 8px; border-radius:4px; font-size:10px; font-family:'IBM Plex Mono',monospace; font-weight:600; letter-spacing:0.5px; background:rgba(93,228,199,0.12); color:var(--cyan); }
+.tag-v2 { display:inline-block; padding:2px 8px; border-radius:4px; font-size:10px; font-family:'IBM Plex Mono',monospace; font-weight:600; letter-spacing:0.5px; background:rgba(199,146,234,0.12); color:var(--purple); }
+.tag-v3 { display:inline-block; padding:2px 8px; border-radius:4px; font-size:10px; font-family:'IBM Plex Mono',monospace; font-weight:600; letter-spacing:0.5px; background:rgba(247,140,108,0.12); color:var(--orange); }
+
+/* ── TIMELINE ── */
+.timeline { margin: 20px 0 28px; }
+
+.timeline-item {
+  display: flex;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.timeline-item:last-child { border-bottom: none; }
+
+.timeline-num {
+  width: 36px; height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.timeline-item h4 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--white);
+  margin-bottom: 4px;
+}
+
+.timeline-item p {
+  font-size: 13px;
+  color: var(--text2);
+  margin: 0;
+}
+
+/* ── CALLOUT ── */
+.callout {
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin: 16px 0 24px;
+  font-size: 13px;
+  line-height: 1.7;
+  border: 1px solid;
+}
+
+.callout-why {
+  background: rgba(93,228,199,0.04);
+  border-color: rgba(93,228,199,0.2);
+  color: var(--cyan);
+}
+
+.callout-warn {
+  background: rgba(255,203,107,0.04);
+  border-color: rgba(255,203,107,0.2);
+  color: var(--yellow);
+}
+
+.callout-important {
+  background: rgba(255,85,114,0.04);
+  border-color: rgba(255,85,114,0.2);
+  color: var(--red);
+}
+
+.callout-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* ── PHASE HEADER ── */
+.phase-header {
+  padding: 20px 24px;
+  border-radius: 12px;
+  margin: 0 0 28px;
+  border: 1px solid;
+}
+
+.phase-header h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.phase-header p {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* ── ACCORDION ── */
+.accordion { margin: 16px 0 24px; }
+
+.acc-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.acc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: var(--bg3);
+  cursor: pointer;
+  transition: background 0.2s;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.acc-header:hover { background: var(--bg4); }
+
+.acc-arrow {
+  color: var(--text3);
+  transition: transform 0.3s;
+  font-size: 12px;
+}
+
+.acc-item.open .acc-arrow { transform: rotate(180deg); }
+
+.acc-body {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.4s ease;
+}
+
+.acc-item.open .acc-body { max-height: 3000px; }
+
+.acc-inner {
+  padding: 18px;
+  font-size: 13px;
+  color: var(--text2);
+  line-height: 1.8;
+  border-top: 1px solid var(--border);
+}
+
+.acc-inner strong { color: var(--text); }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .sidebar { display: none; }
+  .main { margin-left: 0; }
+  .main-content { padding: 24px 16px 80px; }
+  .card-grid { grid-template-columns: 1fr; }
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- ═══════ SIDEBAR ═══════ -->
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <h2>RemoteLink</h2>
+    <p>System Design v1.0</p>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Foundation</div>
+    <a class="nav-link active" data-section="intro">설계 시작하기</a>
+    <a class="nav-link" data-section="requirements">요구사항 정의</a>
+    <a class="nav-link" data-section="scenarios">사용자 시나리오</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Architecture</div>
+    <a class="nav-link" data-section="components">컴포넌트 분해</a>
+    <a class="nav-link" data-section="arch-overview">전체 아키텍처</a>
+    <a class="nav-link" data-section="data-flow">데이터 흐름</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Phase 1 — MVP</div>
+    <a class="nav-link" data-section="v1-arch"><span class="phase-dot" style="background:var(--cyan)"></span>v1 아키텍처</a>
+    <a class="nav-link" data-section="v1-api"><span class="phase-dot" style="background:var(--cyan)"></span>v1 API 설계</a>
+    <a class="nav-link" data-section="v1-db"><span class="phase-dot" style="background:var(--cyan)"></span>v1 DB 스키마</a>
+    <a class="nav-link" data-section="v1-ws"><span class="phase-dot" style="background:var(--cyan)"></span>v1 WebSocket 설계</a>
+    <a class="nav-link" data-section="v1-agent"><span class="phase-dot" style="background:var(--cyan)"></span>v1 PC Agent 설계</a>
+    <a class="nav-link" data-section="v1-project"><span class="phase-dot" style="background:var(--cyan)"></span>v1 프로젝트 구조</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Phase 2 — Scale</div>
+    <a class="nav-link" data-section="v2-arch"><span class="phase-dot" style="background:var(--purple)"></span>v2 확장 설계</a>
+    <a class="nav-link" data-section="v2-redis"><span class="phase-dot" style="background:var(--purple)"></span>v2 Redis Pub/Sub</a>
+    <a class="nav-link" data-section="v2-monitor"><span class="phase-dot" style="background:var(--purple)"></span>v2 모니터링</a>
+    <a class="nav-link" data-section="v2-resilience"><span class="phase-dot" style="background:var(--purple)"></span>v2 장애 처리</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Phase 3 — WebRTC</div>
+    <a class="nav-link" data-section="v3-arch"><span class="phase-dot" style="background:var(--orange)"></span>v3 WebRTC 아키텍처</a>
+    <a class="nav-link" data-section="v3-signaling"><span class="phase-dot" style="background:var(--orange)"></span>v3 시그널링 서버</a>
+    <a class="nav-link" data-section="v3-turn"><span class="phase-dot" style="background:var(--orange)"></span>v3 TURN 서버</a>
+    <a class="nav-link" data-section="v3-flow"><span class="phase-dot" style="background:var(--orange)"></span>v3 P2P 연결 흐름</a>
+    <a class="nav-link" data-section="v3-hybrid"><span class="phase-dot" style="background:var(--orange)"></span>v3 Hybrid Fallback</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Production</div>
+    <a class="nav-link" data-section="security">보안 설계</a>
+    <a class="nav-link" data-section="testing">테스트 전략</a>
+    <a class="nav-link" data-section="deploy">배포 아키텍처</a>
+    <a class="nav-link" data-section="adr">ADR (의사결정 기록)</a>
+  </div>
+</nav>
+
+<!-- ═══════ MAIN ═══════ -->
+<div class="main">
+<div class="main-content">
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 설계 시작하기                        -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section active" id="sec-intro">
+<h1><span class="accent">설계는</span> 이렇게 시작한다</h1>
+<div class="subtitle">시스템 설계의 6단계 프레임워크 — 이 순서를 지키면 길을 잃지 않습니다.</div>
+
+<div class="timeline">
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(93,228,199,0.12);color:var(--cyan);">1</div>
+    <div>
+      <h4>한 문장 정의</h4>
+      <p>"웹 브라우저에서 내 집 PC를 원격 제어할 수 있는 서비스. NAT 뒤의 PC에도 접속 가능하고, 가능하면 P2P로 직접 연결한다."</p>
+    </div>
+  </div>
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(137,221,255,0.12);color:var(--blue);">2</div>
+    <div>
+      <h4>사용자 시나리오 나열</h4>
+      <p>실제 사용자가 뭘 하는지 시나리오별로 나열합니다. 여기서 "컴포넌트"가 자연스럽게 드러납니다.</p>
+    </div>
+  </div>
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(199,146,234,0.12);color:var(--purple);">3</div>
+    <div>
+      <h4>컴포넌트 추출</h4>
+      <p>시나리오에서 반복 등장하는 역할을 컴포넌트로 분리합니다: 서버, 에이전트, 클라이언트, DB…</p>
+    </div>
+  </div>
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(247,140,108,0.12);color:var(--orange);">4</div>
+    <div>
+      <h4>데이터 흐름 그리기</h4>
+      <p>컴포넌트 사이에 "무슨 데이터가, 어떤 프로토콜로, 어느 방향으로" 흐르는지 그립니다.</p>
+    </div>
+  </div>
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(255,203,107,0.12);color:var(--yellow);">5</div>
+    <div>
+      <h4>기술 선택</h4>
+      <p>이제 비로소 "Spring Boot", "WebSocket", "Redis" 같은 기술을 고릅니다. 항상 "왜?"를 기록합니다.</p>
+    </div>
+  </div>
+  <div class="timeline-item">
+    <div class="timeline-num" style="background:rgba(255,85,114,0.12);color:var(--red);">6</div>
+    <div>
+      <h4>실패 시나리오 설계</h4>
+      <p>"안 되면 어쩌지?"를 묻습니다. 네트워크 끊김, 서버 다운, 동시 접속 폭증… 여기서 시니어와 주니어가 갈립니다.</p>
+    </div>
+  </div>
+</div>
+
+<div class="callout callout-why">
+  <div class="callout-title">💡 왜 이 순서가 중요한가</div>
+  기술부터 고르면 "Spring Boot에 맞춰서 설계"하게 됩니다. 반대여야 합니다 — "문제에 맞춰서 기술을 고른다." 면접에서 "왜 Spring Boot를 선택했나요?"라고 물으면, "제가 잘 아니까요"가 아니라 "이 시스템의 요구사항에 이런 이유로 적합하기 때문입니다"라고 대답할 수 있어야 합니다.
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 요구사항 정의                        -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-requirements">
+<h1><span class="accent">요구사항</span> 정의</h1>
+<div class="subtitle">기능적 요구사항(FR)과 비기능적 요구사항(NFR)을 분리하는 것이 첫 걸음입니다.</div>
+
+<h2>기능적 요구사항 (Functional)</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>ID</th><th>요구사항</th><th>Phase</th></tr>
+  <tr><td>FR-01</td><td>사용자 회원가입/로그인 (이메일+비밀번호)</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-02</td><td>PC Agent 설치 후 기기를 계정에 등록</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-03</td><td>웹 브라우저에서 등록된 PC 목록 조회</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-04</td><td>PC 선택 시 원격 화면 실시간 표시</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-05</td><td>키보드/마우스 입력을 원격 PC에 전달</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-06</td><td>클립보드 텍스트 공유 (양방향)</td><td><span class="tag-v1">v1</span></td></tr>
+  <tr><td>FR-07</td><td>연결 품질에 따라 해상도/프레임 자동 조절</td><td><span class="tag-v2">v2</span></td></tr>
+  <tr><td>FR-08</td><td>네트워크 끊김 시 자동 재연결</td><td><span class="tag-v2">v2</span></td></tr>
+  <tr><td>FR-09</td><td>P2P 직접 연결 (NAT 통과 가능 시)</td><td><span class="tag-v3">v3</span></td></tr>
+  <tr><td>FR-10</td><td>P2P 불가능 시 TURN 서버로 자동 폴백</td><td><span class="tag-v3">v3</span></td></tr>
+  <tr><td>FR-11</td><td>파일 전송 (드래그 앤 드롭)</td><td><span class="tag-v3">v3</span></td></tr>
+</table>
+</div>
+
+<h2>비기능적 요구사항 (Non-Functional)</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>ID</th><th>요구사항</th><th>목표치</th></tr>
+  <tr><td>NFR-01</td><td>입력 → 화면 반영 지연 시간</td><td>&lt; 100ms (P2P), &lt; 200ms (Relay)</td></tr>
+  <tr><td>NFR-02</td><td>화면 전송 프레임률</td><td>15~30 FPS (네트워크 적응형)</td></tr>
+  <tr><td>NFR-03</td><td>동시 활성 세션 (v1 단일 서버)</td><td>50세션</td></tr>
+  <tr><td>NFR-04</td><td>서버 가용성</td><td>99.5% (단일), 99.9% (v2 클러스터)</td></tr>
+  <tr><td>NFR-05</td><td>모든 통신 암호화</td><td>TLS 1.2+ / DTLS</td></tr>
+  <tr><td>NFR-06</td><td>인증 토큰 만료</td><td>Access 15분, Refresh 7일</td></tr>
+</table>
+</div>
+
+<div class="callout callout-why">
+  <div class="callout-title">💡 면접 포인트</div>
+  "동시 50세션"이라는 숫자를 정한 이유를 설명할 수 있어야 합니다. 예: "v1 단일 서버(4Core/8GB) 기준 세션당 평균 메모리 100MB(영상 버퍼), 50 × 100MB = 5GB, 나머지 3GB는 JVM+OS+여유분. 부하 테스트로 검증 예정."
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 사용자 시나리오                       -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-scenarios">
+<h1><span class="accent">사용자</span> 시나리오</h1>
+<div class="subtitle">실제 사용자의 행동을 따라가면 필요한 컴포넌트가 보입니다.</div>
+
+<div class="accordion">
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📋 시나리오 1: 최초 설정 (PC Agent 설치)</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>사전 조건:</strong> 사용자가 웹에서 회원가입 완료<br><br>
+      1. 웹 대시보드에서 "PC 등록" 클릭 → 6자리 등록 코드 발급<br>
+      2. 집 PC에 Agent 프로그램 설치 (Java JAR / Installer)<br>
+      3. Agent 실행 → 등록 코드 입력<br>
+      4. Agent → <strong>Spring Boot API</strong>: <code>POST /api/devices/register</code> (코드 + PC 정보)<br>
+      5. 서버: 코드 검증 → 기기를 사용자 계정에 연결 → Device ID 발급<br>
+      6. Agent: Device ID 로컬 저장, <strong>WebSocket 연결</strong> 시작 (대기 모드)<br>
+      7. 웹 대시보드: 기기 목록에 "내 PC — 온라인 ●" 표시<br><br>
+      <strong>여기서 추출되는 컴포넌트:</strong> REST API, 기기 등록 시스템, WebSocket 연결 관리, PC Agent
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🖥️ 시나리오 2: 원격 접속 (v1 Relay 방식)</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>사전 조건:</strong> PC Agent 온라인 상태<br><br>
+      1. 📱 사용자가 웹 브라우저에서 PC 선택 → "연결" 버튼 클릭<br>
+      2. Browser → <strong>Server</strong>: <code>WebSocket 연결 + 세션 생성 요청</code><br>
+      3. Server: 세션 ID 생성, Agent에게 "원격 세션 시작하라" 명령<br>
+      4. Agent: 화면 캡처 시작 → 프레임을 JPEG/WebP로 인코딩<br>
+      5. Agent → Server → Browser: <strong>화면 프레임 중계</strong> (WebSocket 바이너리)<br>
+      6. Browser에서 사용자가 마우스 클릭/키보드 입력<br>
+      7. Browser → Server → Agent: <strong>입력 이벤트 중계</strong> (WebSocket JSON)<br>
+      8. Agent: <code>java.awt.Robot</code>으로 입력 주입 → 화면 변경 → 5번 반복<br><br>
+      <strong>핵심 데이터 흐름:</strong><br>
+      화면: Agent → [바이너리 WebSocket] → Server → [바이너리 WebSocket] → Browser<br>
+      입력: Browser → [JSON WebSocket] → Server → [JSON WebSocket] → Agent
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🚀 시나리오 3: 원격 접속 (v3 WebRTC P2P)</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>사전 조건:</strong> v3 Agent가 WebRTC 지원<br><br>
+      1. 📱 사용자가 "연결" 클릭<br>
+      2. Browser → <strong>Signaling Server (Spring Boot)</strong>: 연결 요청<br>
+      3. Server → Agent: "WebRTC 연결 준비하라" 시그널<br>
+      4. <strong>ICE Candidate 교환</strong> (양쪽 모두 STUN 서버로 자신의 공인 IP 확인)<br>
+      &nbsp;&nbsp;&nbsp;Browser → Server → Agent: SDP Offer<br>
+      &nbsp;&nbsp;&nbsp;Agent → Server → Browser: SDP Answer<br>
+      &nbsp;&nbsp;&nbsp;양방향: ICE Candidates 교환<br>
+      5. <strong>NAT 통과 시도</strong><br>
+      &nbsp;&nbsp;&nbsp;✅ 성공 → P2P 직접 연결! (Server는 더 이상 데이터 중계 안함)<br>
+      &nbsp;&nbsp;&nbsp;❌ 실패 → TURN 서버 경유로 폴백<br>
+      6. P2P/TURN 연결 위에서 화면 스트림 + 입력 데이터 교환<br><br>
+      <strong>핵심 차이:</strong> Server는 "시그널링(매칭)"만 하고, 실제 데이터는 P2P로 흐름. 서버 대역폭 비용 최소화.
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>💥 시나리오 4: 네트워크 끊김 + 복구</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상황:</strong> 원격 세션 중 사용자의 Wi-Fi가 잠깐 끊김<br><br>
+      1. WebSocket/WebRTC 연결 끊김 감지 (heartbeat timeout)<br>
+      2. Server: 세션을 즉시 삭제하지 않고 <strong>"suspended" 상태</strong>로 전환 (30초 유예)<br>
+      3. Agent: 화면 캡처 일시 정지 (리소스 절약), 마지막 프레임 보관<br>
+      4. Browser: "재연결 중..." UI 표시, <strong>Exponential Backoff</strong>로 재연결 시도<br>
+      5. 재연결 성공 → 세션 ID로 기존 세션 복구 → Agent에 캡처 재시작 명령<br>
+      6. 30초 내 재연결 실패 → 세션 완전 종료, Agent에 정리 명령<br><br>
+      <strong>설계 포인트:</strong> 세션 상태를 Redis에 저장하므로, 재연결 시 다른 서버 인스턴스로 가도 복구 가능
+    </div></div>
+  </div>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 컴포넌트 분해                        -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-components">
+<h1><span class="accent">컴포넌트</span> 분해</h1>
+<div class="subtitle">시나리오에서 추출한 역할들을 독립적인 컴포넌트로 정리합니다.</div>
+
+<div class="card-grid">
+  <div class="card">
+    <div class="card-icon">🌐</div>
+    <h4 style="color:var(--cyan);">Spring Boot Server</h4>
+    <p>REST API (인증, 기기 관리)<br>WebSocket 중계 (v1)<br>시그널링 서버 (v3)<br>세션 브로커</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">🖥️</div>
+    <h4 style="color:var(--purple);">PC Agent (Java)</h4>
+    <p>화면 캡처 (Robot API)<br>입력 주입 (Robot API)<br>프레임 인코딩 (JPEG/WebP)<br>WebSocket/WebRTC 클라이언트</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">📱</div>
+    <h4 style="color:var(--blue);">Web Client (Browser)</h4>
+    <p>화면 표시 (Canvas)<br>입력 캡처 (키보드/마우스)<br>WebSocket/WebRTC 클라이언트<br>React or Vanilla JS</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">🗄️</div>
+    <h4 style="color:var(--yellow);">MySQL Database</h4>
+    <p>사용자 계정<br>기기 정보<br>세션 이력<br>감사 로그</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">⚡</div>
+    <h4 style="color:var(--red);">Redis</h4>
+    <p>활성 세션 상태<br>WebSocket Pub/Sub (v2)<br>Rate Limiting<br>기기 온라인 상태 캐시</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">📡</div>
+    <h4 style="color:var(--orange);">TURN Server (v3)</h4>
+    <p>NAT 통과 실패 시 릴레이<br>coturn 오픈소스<br>STUN + TURN 통합<br>UDP/TCP 지원</p>
+  </div>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 전체 아키텍처                        -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-arch-overview">
+<h1><span class="accent">전체</span> 아키텍처</h1>
+<div class="subtitle">Phase 1→2→3으로 진화하는 아키텍처. 각 Phase에서 무엇이 추가되는지 보세요.</div>
+
+<h2>Phase 1 — MVP (Relay) <span class="tag tag-v1" style="background:rgba(93,228,199,0.12);color:var(--cyan);">v1</span></h2>
+<div class="diagram">
+  <div class="diagram-title">v1: 모든 데이터가 서버를 경유</div>
+  <pre>
+<span class="c4">📱 Web Browser</span>                   <span class="c1">🌐 Spring Boot</span>                   <span class="c2">🖥️ PC Agent</span>
+<span class="c4">┌─────────────┐</span>                   <span class="c1">┌──────────────┐</span>                   <span class="c2">┌─────────────┐</span>
+<span class="c4">│ Canvas 화면  │</span>  ◄── <span class="dim">WS 바이너리</span> ──  <span class="c1">│ WebSocket    │</span>  ◄── <span class="dim">WS 바이너리</span> ──  <span class="c2">│ 화면 캡처    │</span>
+<span class="c4">│ 입력 캡처    │</span>  ── <span class="dim">WS JSON</span> ──►   <span class="c1">│ 중계 서버    │</span>  ── <span class="dim">WS JSON</span> ──►   <span class="c2">│ 입력 주입    │</span>
+<span class="c4">│ JWT 인증    │</span>  ── <span class="dim">REST</span> ──►     <span class="c1">│ REST API     │</span>                   <span class="c2">│ Robot API   │</span>
+<span class="c4">└─────────────┘</span>                   <span class="c1">│ Session Mgr  │</span>                   <span class="c2">└─────────────┘</span>
+                                  <span class="c1">└──────┬───────┘</span>
+                                         │
+                              <span class="c6">┌─────────┴─────────┐</span>
+                              <span class="c6">│  MySQL   │  Redis  │</span>
+                              <span class="c6">│  계정/기기 │  세션상태 │</span>
+                              <span class="c6">└───────────────────┘</span>
+  </pre>
+</div>
+
+<h2>Phase 2 — Scale <span class="tag tag-v2" style="background:rgba(199,146,234,0.12);color:var(--purple);">v2</span></h2>
+<div class="diagram">
+  <div class="diagram-title">v2: 다중 서버 인스턴스 + 모니터링</div>
+  <pre>
+<span class="c4">📱 Browser</span>
+    │
+    ▼
+<span class="c5">┌──────────────┐</span>
+<span class="c5">│  Nginx LB    │</span>  ◄── <span class="dim">SSL Termination, Sticky Session</span>
+<span class="c5">└──────┬───────┘</span>
+       │
+  ┌────┴────┐
+  ▼         ▼
+<span class="c1">┌──────┐</span> <span class="c1">┌──────┐</span>
+<span class="c1">│ SB-1 │</span> <span class="c1">│ SB-2 │</span>  ◄── <span class="dim">Spring Boot 인스턴스들</span>
+<span class="c1">└──┬───┘</span> <span class="c1">└──┬───┘</span>
+   │         │
+   └────┬────┘
+        ▼
+<span class="c7">┌──────────────┐</span>
+<span class="c7">│  Redis       │</span>  ◄── <span class="dim">Pub/Sub (세션 라우팅) + 세션 상태</span>
+<span class="c7">└──────────────┘</span>
+        │
+  ┌─────┴──────┐
+  ▼            ▼
+<span class="c6">┌──────┐</span>  <span class="c3">┌───────────┐</span>
+<span class="c6">│MySQL │</span>  <span class="c3">│Prometheus │</span>
+<span class="c6">│      │</span>  <span class="c3">│+ Grafana  │</span>
+<span class="c6">└──────┘</span>  <span class="c3">└───────────┘</span>
+  </pre>
+</div>
+
+<h2>Phase 3 — WebRTC P2P <span class="tag tag-v3" style="background:rgba(247,140,108,0.12);color:var(--orange);">v3</span></h2>
+<div class="diagram">
+  <div class="diagram-title">v3: P2P 직접 연결 + TURN 폴백</div>
+  <pre>
+<span class="c4">📱 Browser</span> ◄ ─ ─ ─ ─ ─ ─ ─<span class="c5"> P2P (WebRTC) </span>─ ─ ─ ─ ─ ─ ─ ► <span class="c2">🖥️ PC Agent</span>
+    │                     <span class="c5">직접 연결 성공 시</span>                    │
+    │                                                          │
+    │  <span class="dim">시그널링 (SDP/ICE)</span>                       <span class="dim">시그널링 (SDP/ICE)</span>  │
+    ▼                                                          ▼
+<span class="c1">┌────────────────────────────────────────────────────────────────┐</span>
+<span class="c1">│                    Spring Boot Server                          │</span>
+<span class="c1">│          시그널링 전용 (데이터 중계 안함 = 서버 비용 ↓↓↓)          │</span>
+<span class="c1">└────────────────────────────────────────────────────────────────┘</span>
+                              │
+              <span class="dim">P2P 실패 시 폴백</span> ▼
+                   <span class="c3">┌──────────────────┐</span>
+                   <span class="c3">│   TURN Server     │</span>
+                   <span class="c3">│   (coturn)        │</span>
+                   <span class="c3">│   미디어 릴레이     │</span>
+                   <span class="c3">└──────────────────┘</span>
+
+<span class="c5">┌──────────────────────────────────────────┐</span>
+<span class="c5">│  STUN Server (공인 IP 확인)                │</span>
+<span class="c5">│  google: stun:stun.l.google.com:19302    │</span>
+<span class="c5">└──────────────────────────────────────────┘</span>
+  </pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 데이터 흐름                          -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-data-flow">
+<h1><span class="accent">데이터</span> 흐름</h1>
+<div class="subtitle">각 데이터 종류별로 경로, 프로토콜, 포맷, 크기를 정리합니다.</div>
+
+<div class="table-wrap">
+<table>
+  <tr><th>데이터</th><th>방향</th><th>프로토콜</th><th>포맷</th><th>크기 (대략)</th><th>빈도</th></tr>
+  <tr><td>화면 프레임</td><td>Agent → Browser</td><td>WS Binary / WebRTC DataChannel</td><td>JPEG (q=60~85)</td><td>20~150 KB/frame</td><td>15~30 FPS</td></tr>
+  <tr><td>마우스 이벤트</td><td>Browser → Agent</td><td>WS JSON / DataChannel</td><td><code>{type,x,y,btn}</code></td><td>~80 bytes</td><td>60Hz max</td></tr>
+  <tr><td>키보드 이벤트</td><td>Browser → Agent</td><td>WS JSON / DataChannel</td><td><code>{type,key,code}</code></td><td>~60 bytes</td><td>사용자 타이핑 속도</td></tr>
+  <tr><td>클립보드</td><td>양방향</td><td>WS JSON</td><td><code>{text}</code></td><td>~10 KB max</td><td>이벤트 발생 시</td></tr>
+  <tr><td>시그널링 (v3)</td><td>양방향</td><td>WS JSON</td><td>SDP Offer/Answer, ICE</td><td>~2 KB</td><td>연결 수립 시 수회</td></tr>
+  <tr><td>하트비트</td><td>양방향</td><td>WS Ping/Pong</td><td>—</td><td>~2 bytes</td><td>5초 간격</td></tr>
+</table>
+</div>
+
+<div class="callout callout-warn">
+  <div class="callout-title">⚠️ 대역폭 계산 (면접 빈출)</div>
+  v1 Relay에서 1개 세션 = 화면(100KB × 20FPS) + 입력(~5KB/s) ≈ <strong>~2 MB/s ≈ 16 Mbps</strong><br>
+  50세션 동시 중계 시 서버 대역폭 = <strong>~800 Mbps</strong> → 이게 v1의 가장 큰 한계이자 v3(P2P)가 필요한 이유입니다.
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 아키텍처                          -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-arch">
+<h1><span class="accent">v1</span> 아키텍처 상세</h1>
+<div class="subtitle">Phase 1 MVP — 빠르게 동작하는 프로토타입. 모든 데이터가 서버를 경유합니다.</div>
+
+<div class="phase-header" style="background:rgba(93,228,199,0.04);border-color:rgba(93,228,199,0.2);">
+  <h3 style="color:var(--cyan);">🎯 v1 목표</h3>
+  <p>2~3주 안에 "폰에서 집 PC 화면이 보이고, 마우스/키보드로 조작 가능"한 상태</p>
+</div>
+
+<h2>기술 스택 + 선택 이유</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>컴포넌트</th><th>기술</th><th>왜 이걸 선택했는가</th></tr>
+  <tr><td>API Server</td><td>Spring Boot 3.x</td><td>Java 생태계, WebSocket 내장, Security 통합, 5년차 익숙한 스택</td></tr>
+  <tr><td>WebSocket</td><td>Spring WebSocket (STOMP 없이 Raw)</td><td>바이너리 프레임 중계에 STOMP 오버헤드 불필요. Raw WS가 성능↑</td></tr>
+  <tr><td>인증</td><td>Spring Security + JWT</td><td>Stateless 인증, WS 연결 시 토큰 검증, 다중 서버 확장 용이</td></tr>
+  <tr><td>DB</td><td>MySQL 8.0</td><td>계정/기기 데이터는 관계형 모델이 적합, 트랜잭션 보장 필요</td></tr>
+  <tr><td>캐시/세션</td><td>Redis 7.x</td><td>활성 세션은 빠른 조회 필요(O(1)), TTL로 자동 만료, 후에 Pub/Sub 활용</td></tr>
+  <tr><td>PC Agent</td><td>Java 17+ Desktop App</td><td>서버와 같은 언어(코드 공유 가능), Robot API 내장, 크로스 플랫폼</td></tr>
+  <tr><td>Web Client</td><td>Vanilla JS + Canvas</td><td>v1에서는 프레임워크 불필요, Canvas로 이미지 렌더링이 가장 빠름</td></tr>
+</table>
+</div>
+
+<div class="callout callout-why">
+  <div class="callout-title">💡 왜 STOMP 안 쓰나?</div>
+  STOMP는 텍스트 기반 메시징 프로토콜로, 채팅 같은 텍스트 전송에 적합합니다. 하지만 우리는 초당 20~30개의 바이너리 프레임(JPEG)을 중계해야 해요. STOMP의 프레임 파싱 오버헤드가 지연 시간에 직접적 영향을 줍니다. Raw WebSocket을 쓰면 바이너리를 그대로 포워딩할 수 있어서 레이턴시가 훨씬 낮습니다.
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 API 설계                          -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-api">
+<h1><span class="accent">v1</span> REST API 설계</h1>
+<div class="subtitle">인증, 기기 관리, 세션 관리에 대한 API 엔드포인트 설계입니다.</div>
+
+<h2>인증 API</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Method</th><th>Endpoint</th><th>설명</th><th>인증</th></tr>
+  <tr><td>POST</td><td><code>/api/auth/signup</code></td><td>회원가입 (email, password, name)</td><td>—</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/login</code></td><td>로그인 → AccessToken + RefreshToken</td><td>—</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/refresh</code></td><td>토큰 갱신</td><td>RefreshToken</td></tr>
+</table>
+</div>
+
+<h2>기기 API</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Method</th><th>Endpoint</th><th>설명</th><th>인증</th></tr>
+  <tr><td>POST</td><td><code>/api/devices/code</code></td><td>등록 코드 발급 (6자리, 5분 TTL)</td><td>JWT</td></tr>
+  <tr><td>POST</td><td><code>/api/devices/register</code></td><td>Agent가 코드로 기기 등록</td><td>등록코드</td></tr>
+  <tr><td>GET</td><td><code>/api/devices</code></td><td>내 기기 목록 (온라인 상태 포함)</td><td>JWT</td></tr>
+  <tr><td>DELETE</td><td><code>/api/devices/{id}</code></td><td>기기 등록 해제</td><td>JWT</td></tr>
+</table>
+</div>
+
+<h2>세션 API</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Method</th><th>Endpoint</th><th>설명</th><th>인증</th></tr>
+  <tr><td>POST</td><td><code>/api/sessions</code></td><td>원격 세션 생성 요청 (deviceId)</td><td>JWT</td></tr>
+  <tr><td>GET</td><td><code>/api/sessions/{id}</code></td><td>세션 상태 조회</td><td>JWT</td></tr>
+  <tr><td>DELETE</td><td><code>/api/sessions/{id}</code></td><td>세션 종료</td><td>JWT</td></tr>
+</table>
+</div>
+
+<h2>WebSocket 엔드포인트</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Endpoint</th><th>용도</th><th>인증</th></tr>
+  <tr><td><code>ws://server/ws/agent?token=xxx</code></td><td>PC Agent 연결 (대기 + 세션 데이터 송수신)</td><td>DeviceToken</td></tr>
+  <tr><td><code>ws://server/ws/client?token=xxx</code></td><td>Web Client 연결 (세션 데이터 송수신)</td><td>JWT</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 DB 스키마                         -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-db">
+<h1><span class="accent">v1</span> DB 스키마</h1>
+<div class="subtitle">MySQL 테이블 설계 + Redis 키 설계</div>
+
+<h2>MySQL Tables</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    schema.sql
+  </div>
+  <pre><span class="kw">CREATE TABLE</span> <span class="type">users</span> (
+    <span class="fn">id</span>           <span class="kw">BIGINT</span> PRIMARY KEY AUTO_INCREMENT,
+    <span class="fn">email</span>        <span class="kw">VARCHAR</span>(<span class="num">255</span>) UNIQUE NOT NULL,
+    <span class="fn">password</span>     <span class="kw">VARCHAR</span>(<span class="num">255</span>) NOT NULL,  <span class="cm">-- BCrypt hashed</span>
+    <span class="fn">name</span>         <span class="kw">VARCHAR</span>(<span class="num">50</span>) NOT NULL,
+    <span class="fn">created_at</span>   <span class="kw">TIMESTAMP</span> DEFAULT CURRENT_TIMESTAMP,
+    <span class="fn">updated_at</span>   <span class="kw">TIMESTAMP</span> DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+<span class="kw">CREATE TABLE</span> <span class="type">devices</span> (
+    <span class="fn">id</span>           <span class="kw">BIGINT</span> PRIMARY KEY AUTO_INCREMENT,
+    <span class="fn">user_id</span>      <span class="kw">BIGINT</span> NOT NULL,
+    <span class="fn">device_name</span>  <span class="kw">VARCHAR</span>(<span class="num">100</span>) NOT NULL,   <span class="cm">-- "거실 PC", "작업용 데스크탑"</span>
+    <span class="fn">os_info</span>      <span class="kw">VARCHAR</span>(<span class="num">100</span>),            <span class="cm">-- "Windows 11 Pro 23H2"</span>
+    <span class="fn">device_token</span> <span class="kw">VARCHAR</span>(<span class="num">255</span>) UNIQUE NOT NULL,  <span class="cm">-- Agent 인증용 토큰</span>
+    <span class="fn">last_seen</span>    <span class="kw">TIMESTAMP</span>,
+    <span class="fn">created_at</span>   <span class="kw">TIMESTAMP</span> DEFAULT CURRENT_TIMESTAMP,
+    <span class="kw">FOREIGN KEY</span> (user_id) <span class="kw">REFERENCES</span> users(id) <span class="kw">ON DELETE CASCADE</span>,
+    <span class="kw">INDEX</span> idx_user_id (user_id)
+);
+
+<span class="kw">CREATE TABLE</span> <span class="type">session_logs</span> (
+    <span class="fn">id</span>           <span class="kw">BIGINT</span> PRIMARY KEY AUTO_INCREMENT,
+    <span class="fn">user_id</span>      <span class="kw">BIGINT</span> NOT NULL,
+    <span class="fn">device_id</span>    <span class="kw">BIGINT</span> NOT NULL,
+    <span class="fn">session_type</span> <span class="kw">ENUM</span>(<span class="str">'RELAY'</span>, <span class="str">'P2P'</span>, <span class="str">'TURN'</span>) DEFAULT <span class="str">'RELAY'</span>,
+    <span class="fn">started_at</span>   <span class="kw">TIMESTAMP</span> NOT NULL,
+    <span class="fn">ended_at</span>     <span class="kw">TIMESTAMP</span>,
+    <span class="fn">duration_sec</span> <span class="kw">INT</span>,
+    <span class="fn">bytes_transferred</span> <span class="kw">BIGINT</span> DEFAULT <span class="num">0</span>,
+    <span class="kw">FOREIGN KEY</span> (user_id) <span class="kw">REFERENCES</span> users(id),
+    <span class="kw">FOREIGN KEY</span> (device_id) <span class="kw">REFERENCES</span> devices(id),
+    <span class="kw">INDEX</span> idx_user_date (user_id, started_at)
+);</pre>
+</div>
+
+<h2>Redis Key Design</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Key Pattern</th><th>Type</th><th>TTL</th><th>용도</th></tr>
+  <tr><td><code>device:online:{deviceId}</code></td><td>String ("serverInstanceId")</td><td>30s (heartbeat 갱신)</td><td>기기 온라인 여부 + 어느 서버에 붙어있는지</td></tr>
+  <tr><td><code>session:{sessionId}</code></td><td>Hash</td><td>세션 종료 시 삭제</td><td>userId, deviceId, clientWsId, agentWsId, status, startedAt</td></tr>
+  <tr><td><code>register:code:{code}</code></td><td>String (userId)</td><td>5분</td><td>기기 등록 코드 → 사용자 매핑</td></tr>
+  <tr><td><code>auth:refresh:{userId}</code></td><td>String (tokenHash)</td><td>7일</td><td>Refresh Token 유효성 검증</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 WebSocket 설계                    -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-ws">
+<h1><span class="accent">v1</span> WebSocket 메시지 설계</h1>
+<div class="subtitle">중계 서버의 핵심 — 메시지 타입과 라우팅 규칙</div>
+
+<h2>메시지 프로토콜</h2>
+<p>WebSocket 메시지는 두 종류로 나뉩니다:</p>
+
+<div class="card-grid">
+  <div class="card">
+    <div class="card-icon">📝</div>
+    <h4 style="color:var(--blue);">Text Frame (JSON)</h4>
+    <p>제어 메시지: 세션 시작/종료, 입력 이벤트, 클립보드, 설정 변경, 하트비트 등</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">🖼️</div>
+    <h4 style="color:var(--green);">Binary Frame</h4>
+    <p>화면 프레임: 헤더(8byte) + JPEG 바이너리. 헤더에 프레임번호, 타임스탬프 포함</p>
+  </div>
+</div>
+
+<h2>제어 메시지 타입</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    message-types.json
+  </div>
+  <pre><span class="cm">// Client → Server → Agent (입력)</span>
+{ <span class="str">"type"</span>: <span class="str">"MOUSE_MOVE"</span>,  <span class="str">"x"</span>: <span class="num">512</span>, <span class="str">"y"</span>: <span class="num">384</span> }
+{ <span class="str">"type"</span>: <span class="str">"MOUSE_CLICK"</span>, <span class="str">"x"</span>: <span class="num">512</span>, <span class="str">"y"</span>: <span class="num">384</span>, <span class="str">"button"</span>: <span class="num">1</span> }
+{ <span class="str">"type"</span>: <span class="str">"KEY_DOWN"</span>,    <span class="str">"keyCode"</span>: <span class="num">65</span>, <span class="str">"key"</span>: <span class="str">"a"</span> }
+{ <span class="str">"type"</span>: <span class="str">"KEY_UP"</span>,      <span class="str">"keyCode"</span>: <span class="num">65</span>, <span class="str">"key"</span>: <span class="str">"a"</span> }
+{ <span class="str">"type"</span>: <span class="str">"SCROLL"</span>,     <span class="str">"deltaY"</span>: <span class="num">-120</span> }
+
+<span class="cm">// Server → Agent (제어)</span>
+{ <span class="str">"type"</span>: <span class="str">"SESSION_START"</span>, <span class="str">"sessionId"</span>: <span class="str">"abc-123"</span>, <span class="str">"quality"</span>: <span class="num">70</span> }
+{ <span class="str">"type"</span>: <span class="str">"SESSION_END"</span>,   <span class="str">"sessionId"</span>: <span class="str">"abc-123"</span> }
+{ <span class="str">"type"</span>: <span class="str">"QUALITY_CHANGE"</span>, <span class="str">"fps"</span>: <span class="num">15</span>, <span class="str">"jpegQuality"</span>: <span class="num">50</span> }
+
+<span class="cm">// Agent → Server (상태)</span>
+{ <span class="str">"type"</span>: <span class="str">"AGENT_READY"</span>,  <span class="str">"screenWidth"</span>: <span class="num">1920</span>, <span class="str">"screenHeight"</span>: <span class="num">1080</span> }
+{ <span class="str">"type"</span>: <span class="str">"HEARTBEAT"</span>,    <span class="str">"cpu"</span>: <span class="num">23.5</span>, <span class="str">"mem"</span>: <span class="num">67.2</span> }
+
+<span class="cm">// 양방향 (클립보드)</span>
+{ <span class="str">"type"</span>: <span class="str">"CLIPBOARD"</span>,   <span class="str">"text"</span>: <span class="str">"복사된 텍스트"</span> }</pre>
+</div>
+
+<h2>바이너리 프레임 헤더</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    binary-frame-header.txt
+  </div>
+  <pre><span class="cm">Byte 0-3:  Frame Number    (uint32, big-endian)</span>
+<span class="cm">Byte 4-7:  Timestamp       (uint32, ms since session start)</span>
+<span class="cm">Byte 8~:   JPEG payload</span>
+
+<span class="cm">// 서버는 이 바이너리를 파싱하지 않고 그대로 포워딩 (zero-copy 목표)</span>
+<span class="cm">// Agent가 만든 바이너리 → Server 통과 → Client가 디코딩</span></pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 PC Agent 설계                     -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-agent">
+<h1><span class="accent">v1</span> PC Agent 설계</h1>
+<div class="subtitle">집 PC에서 실행되는 Java 데스크톱 애플리케이션의 핵심 구조</div>
+
+<h2>Agent 아키텍처</h2>
+<div class="diagram">
+  <div class="diagram-title">PC Agent 내부 구조</div>
+  <pre>
+<span class="c2">┌────────────────────────────────────────────────────┐</span>
+<span class="c2">│                   PC Agent (Java 17+)                │</span>
+<span class="c2">│                                                      │</span>
+<span class="c2">│  ┌──────────────┐  ┌──────────────┐  ┌────────────┐ │</span>
+<span class="c2">│  │</span> <span class="c4">Screen</span>         │  │ <span class="c5">Input</span>          │  │ <span class="c6">Clipboard</span>   │ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="c4">Capture</span>        │  │ <span class="c5">Injector</span>       │  │ <span class="c6">Monitor</span>    │ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="c4">Thread</span>         │  │ <span class="c5">Thread</span>         │  │ <span class="c6">Thread</span>     │ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="c4">Robot.capture</span>  │  │ <span class="c5">Robot.mouseMove</span>│  │ <span class="c6">Toolkit.get</span>│ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="c4">→ JPEG encode</span>  │  │ <span class="c5">Robot.keyPress</span> │  │ <span class="c6">Clipboard</span>  │ <span class="c2">│</span>
+<span class="c2">│  └──────┬───────┘  └──────▲───────┘  └─────┬──────┘ │</span>
+<span class="c2">│         │                 │                │         │</span>
+<span class="c2">│         ▼                 │                ▼         │</span>
+<span class="c2">│  ┌─────────────────────────────────────────────────┐ │</span>
+<span class="c2">│  │</span>          <span class="c1">WebSocket Client (Java-WebSocket)</span>          <span class="c2">│ │</span>
+<span class="c2">│  │</span>   <span class="dim">Binary OUT (frames) ──► Server ──► JSON IN (input)</span> <span class="c2">│ │</span>
+<span class="c2">│  └─────────────────────────────────────────────────┘ │</span>
+<span class="c2">│                                                      │</span>
+<span class="c2">│  ┌───────────────┐  ┌──────────────────────────────┐ │</span>
+<span class="c2">│  │</span> <span class="c7">Config Manager</span> │  │ <span class="c3">Auto-Reconnect + Heartbeat</span>    │ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="dim">device_token</span>   │  │ <span class="dim">Exponential Backoff</span>            │ <span class="c2">│</span>
+<span class="c2">│  │</span> <span class="dim">server_url</span>     │  │ <span class="dim">5s ping interval</span>               │ <span class="c2">│</span>
+<span class="c2">│  └───────────────┘  └──────────────────────────────┘ │</span>
+<span class="c2">└────────────────────────────────────────────────────┘</span></pre>
+</div>
+
+<h2>핵심 코드 패턴: 화면 캡처 루프</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    ScreenCaptureThread.java (핵심 로직)
+  </div>
+  <pre><span class="kw">public class</span> <span class="type">ScreenCaptureThread</span> <span class="kw">extends</span> <span class="type">Thread</span> {
+    <span class="kw">private final</span> <span class="type">Robot</span> robot;
+    <span class="kw">private final</span> <span class="type">WebSocketClient</span> wsClient;
+    <span class="kw">private volatile boolean</span> capturing = <span class="kw">false</span>;
+    <span class="kw">private int</span> fps = <span class="num">20</span>;
+    <span class="kw">private float</span> jpegQuality = <span class="num">0.7f</span>;
+
+    <span class="ann">@Override</span>
+    <span class="kw">public void</span> <span class="fn">run</span>() {
+        <span class="kw">long</span> frameInterval = <span class="num">1000</span> / fps;  <span class="cm">// 50ms at 20fps</span>
+        <span class="kw">int</span> frameNum = <span class="num">0</span>;
+
+        <span class="kw">while</span> (!interrupted()) {
+            <span class="kw">if</span> (!capturing) {
+                sleep(<span class="num">100</span>);  <span class="cm">// 세션 없으면 대기</span>
+                <span class="kw">continue</span>;
+            }
+
+            <span class="kw">long</span> start = System.currentTimeMillis();
+
+            <span class="cm">// 1. 화면 캡처</span>
+            BufferedImage screen = robot.<span class="fn">createScreenCapture</span>(screenRect);
+
+            <span class="cm">// 2. JPEG 인코딩</span>
+            <span class="kw">byte</span>[] jpeg = <span class="fn">encodeJPEG</span>(screen, jpegQuality);
+
+            <span class="cm">// 3. 헤더(8B) + JPEG 바이너리 전송</span>
+            ByteBuffer buf = ByteBuffer.<span class="fn">allocate</span>(<span class="num">8</span> + jpeg.length);
+            buf.<span class="fn">putInt</span>(frameNum++);
+            buf.<span class="fn">putInt</span>((<span class="kw">int</span>)(System.currentTimeMillis() - sessionStart));
+            buf.<span class="fn">put</span>(jpeg);
+            wsClient.<span class="fn">send</span>(buf.array());
+
+            <span class="cm">// 4. FPS 유지를 위한 정밀 대기</span>
+            <span class="kw">long</span> elapsed = System.currentTimeMillis() - start;
+            <span class="kw">if</span> (elapsed < frameInterval) {
+                sleep(frameInterval - elapsed);
+            }
+        }
+    }
+}</pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v1 프로젝트 구조                      -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v1-project">
+<h1><span class="accent">v1</span> 프로젝트 구조</h1>
+<div class="subtitle">Spring Boot 서버 + PC Agent의 디렉토리 구조</div>
+
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    remotelink/ (monorepo)
+  </div>
+  <pre><span class="type">remotelink/</span>
+├── <span class="c1">server/</span>                          <span class="cm">← Spring Boot 서버</span>
+│   ├── src/main/java/com/remotelink/
+│   │   ├── <span class="c6">config/</span>
+│   │   │   ├── <span class="fn">WebSocketConfig</span>.java    <span class="cm">← WS 핸들러 등록</span>
+│   │   │   ├── <span class="fn">SecurityConfig</span>.java     <span class="cm">← JWT 필터, CORS</span>
+│   │   │   └── <span class="fn">RedisConfig</span>.java        <span class="cm">← RedisTemplate</span>
+│   │   ├── <span class="c4">auth/</span>
+│   │   │   ├── <span class="fn">AuthController</span>.java
+│   │   │   ├── <span class="fn">JwtTokenProvider</span>.java
+│   │   │   └── <span class="fn">JwtAuthFilter</span>.java
+│   │   ├── <span class="c5">device/</span>
+│   │   │   ├── <span class="fn">DeviceController</span>.java
+│   │   │   ├── <span class="fn">DeviceService</span>.java
+│   │   │   ├── <span class="fn">Device</span>.java             <span class="cm">← JPA Entity</span>
+│   │   │   └── <span class="fn">DeviceRepository</span>.java
+│   │   ├── <span class="c7">session/</span>
+│   │   │   ├── <span class="fn">SessionService</span>.java     <span class="cm">← 세션 생성/종료/상태관리</span>
+│   │   │   ├── <span class="fn">SessionController</span>.java
+│   │   │   └── <span class="fn">RedisSessionStore</span>.java  <span class="cm">← Redis 세션 저장소</span>
+│   │   ├── <span class="c2">websocket/</span>
+│   │   │   ├── <span class="fn">AgentWebSocketHandler</span>.java    <span class="cm">← Agent WS 연결 처리</span>
+│   │   │   ├── <span class="fn">ClientWebSocketHandler</span>.java   <span class="cm">← Browser WS 연결 처리</span>
+│   │   │   ├── <span class="fn">RelayService</span>.java             <span class="cm">← 프레임/입력 라우팅 핵심</span>
+│   │   │   └── <span class="fn">WebSocketSessionRegistry</span>.java <span class="cm">← WS 세션 ID ↔ 유저/기기</span>
+│   │   └── <span class="c3">monitoring/</span>
+│   │       └── <span class="fn">MetricsService</span>.java     <span class="cm">← Micrometer 커스텀 메트릭</span>
+│   └── src/main/resources/
+│       └── application.yml
+│
+├── <span class="c2">agent/</span>                           <span class="cm">← PC Agent (Java Desktop)</span>
+│   └── src/main/java/com/remotelink/agent/
+│       ├── <span class="fn">AgentMain</span>.java             <span class="cm">← 진입점, 시스템 트레이</span>
+│       ├── <span class="fn">ScreenCaptureThread</span>.java  <span class="cm">← 화면 캡처 + 인코딩</span>
+│       ├── <span class="fn">InputInjector</span>.java        <span class="cm">← Robot으로 입력 주입</span>
+│       ├── <span class="fn">ClipboardMonitor</span>.java     <span class="cm">← 클립보드 변경 감지</span>
+│       ├── <span class="fn">AgentWebSocketClient</span>.java <span class="cm">← WS 연결 + 자동 재연결</span>
+│       └── <span class="fn">ConfigStore</span>.java          <span class="cm">← device_token 등 로컬 설정</span>
+│
+├── <span class="c4">web-client/</span>                      <span class="cm">← 웹 프론트엔드</span>
+│   ├── index.html
+│   ├── app.js                        <span class="cm">← WS 연결 + Canvas 렌더링</span>
+│   ├── input-handler.js              <span class="cm">← 키보드/마우스 이벤트 캡처</span>
+│   └── style.css
+│
+└── <span class="c3">docker-compose.yml</span>              <span class="cm">← MySQL + Redis + Server</span></pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v2 확장 설계                          -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v2-arch">
+<h1><span class="accent">v2</span> 확장 설계</h1>
+<div class="subtitle">Phase 2 — 다중 서버 인스턴스, 모니터링, 장애 복구</div>
+
+<div class="phase-header" style="background:rgba(199,146,234,0.04);border-color:rgba(199,146,234,0.2);">
+  <h3 style="color:var(--purple);">🎯 v2 목표</h3>
+  <p>단일 서버 한계 돌파 + 운영 가시성 확보 + 장애 시 자동 복구</p>
+</div>
+
+<h2>v1 → v2 변경점</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>영역</th><th>v1</th><th>v2</th><th>변경 이유</th></tr>
+  <tr><td>서버 인스턴스</td><td>1대</td><td>2대+ (Nginx LB)</td><td>50세션 한계 돌파, 무중단 배포</td></tr>
+  <tr><td>WS 세션 라우팅</td><td>인메모리 Map</td><td>Redis Pub/Sub</td><td>Agent와 Client가 다른 서버에 붙을 수 있음</td></tr>
+  <tr><td>모니터링</td><td>로그만</td><td>Prometheus + Grafana</td><td>세션 수, 지연시간, 에러율 실시간 파악</td></tr>
+  <tr><td>재연결</td><td>단순 재시도</td><td>Exponential Backoff + 세션 복구</td><td>UX 개선, 순간 끊김에서 자동 복구</td></tr>
+  <tr><td>품질 조절</td><td>고정 FPS/Quality</td><td>네트워크 적응형</td><td>모바일 등 저대역폭 환경 대응</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v2 Redis Pub/Sub                     -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v2-redis">
+<h1><span class="accent">v2</span> Redis Pub/Sub 라우팅</h1>
+<div class="subtitle">다중 서버에서 WebSocket 메시지를 올바른 상대에게 전달하는 핵심 메커니즘</div>
+
+<h2>문제 상황</h2>
+<div class="diagram">
+  <div class="diagram-title">왜 Redis Pub/Sub이 필요한가?</div>
+  <pre>
+<span class="c4">📱 Browser</span> ──WS──► <span class="c1">Server-1</span>     <span class="c2">🖥️ Agent</span> ──WS──► <span class="c1">Server-2</span>
+                           │                              │
+                           └── <span class="c7">서로 다른 서버!</span> ─────────────┘
+                               <span class="c7">인메모리 Map으로는 전달 불가</span>
+  </pre>
+</div>
+
+<h2>해결: Redis Pub/Sub</h2>
+<div class="diagram">
+  <div class="diagram-title">Redis를 메시지 버스로 사용</div>
+  <pre>
+<span class="c4">📱 Browser</span> ──WS──► <span class="c1">Server-1</span> ──PUBLISH──► <span class="c7">Redis</span> ──SUBSCRIBE──► <span class="c1">Server-2</span> ──WS──► <span class="c2">🖥️ Agent</span>
+                                     <span class="c7">channel: session:{id}</span>
+  </pre>
+</div>
+
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    RelayService.java (v2 핵심 변경)
+  </div>
+  <pre><span class="ann">@Service</span>
+<span class="kw">public class</span> <span class="type">RelayService</span> {
+    <span class="kw">private final</span> <span class="type">RedisTemplate</span>&lt;String, <span class="kw">byte</span>[]&gt; redisTemplate;
+    <span class="kw">private final</span> <span class="type">WebSocketSessionRegistry</span> registry;
+
+    <span class="cm">// Client → Agent 방향 (입력 전달)</span>
+    <span class="kw">public void</span> <span class="fn">forwardInputToAgent</span>(String sessionId, String jsonMsg) {
+        <span class="cm">// 같은 서버에 Agent가 있는지 먼저 확인 (로컬 fast-path)</span>
+        WebSocketSession agentSession = registry.<span class="fn">getAgentSession</span>(sessionId);
+
+        <span class="kw">if</span> (agentSession != <span class="kw">null</span>) {
+            agentSession.<span class="fn">sendMessage</span>(<span class="kw">new</span> TextMessage(jsonMsg));
+        } <span class="kw">else</span> {
+            <span class="cm">// 다른 서버에 Agent가 있음 → Redis로 발행</span>
+            redisTemplate.<span class="fn">convertAndSend</span>(
+                <span class="str">"relay:input:"</span> + sessionId, jsonMsg.getBytes()
+            );
+        }
+    }
+
+    <span class="cm">// Redis Subscribe 리스너 (다른 서버에서 온 메시지 수신)</span>
+    <span class="ann">@RedisListener</span>(pattern = <span class="str">"relay:*"</span>)
+    <span class="kw">public void</span> <span class="fn">onRelayMessage</span>(Message message) {
+        <span class="cm">// 로컬 WS 세션으로 전달</span>
+    }
+}</pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v2 모니터링                           -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v2-monitor">
+<h1><span class="accent">v2</span> 모니터링</h1>
+<div class="subtitle">Prometheus + Grafana로 서비스 상태를 실시간 관측합니다.</div>
+
+<h2>핵심 메트릭</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>메트릭</th><th>타입</th><th>설명</th></tr>
+  <tr><td><code>remotelink_active_sessions</code></td><td>Gauge</td><td>현재 활성 세션 수</td></tr>
+  <tr><td><code>remotelink_ws_connections</code></td><td>Gauge</td><td>WebSocket 연결 수 (agent / client 별)</td></tr>
+  <tr><td><code>remotelink_frame_relay_bytes</code></td><td>Counter</td><td>중계된 프레임 총 바이트</td></tr>
+  <tr><td><code>remotelink_relay_latency_ms</code></td><td>Histogram</td><td>서버 통과 지연 시간 (p50, p95, p99)</td></tr>
+  <tr><td><code>remotelink_session_duration_sec</code></td><td>Histogram</td><td>세션 유지 시간 분포</td></tr>
+  <tr><td><code>remotelink_reconnect_total</code></td><td>Counter</td><td>재연결 횟수 (성공/실패 별)</td></tr>
+  <tr><td><code>remotelink_frame_drop_total</code></td><td>Counter</td><td>프레임 드롭 수 (백프레셔 발동)</td></tr>
+</table>
+</div>
+
+<div class="callout callout-why">
+  <div class="callout-title">💡 면접 포인트</div>
+  "p95 relay_latency가 50ms 이하를 목표로 했고, 부하 테스트에서 30세션까지는 12ms, 50세션에서 45ms로 측정됐다" — 이런 숫자가 있으면 면접관이 감탄합니다. Prometheus + Grafana 대시보드 스크린샷을 포트폴리오에 넣으세요.
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v2 장애 처리                          -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v2-resilience">
+<h1><span class="accent">v2</span> 장애 처리 설계</h1>
+<div class="subtitle">네트워크 끊김, 서버 다운, 과부하 — 각 상황별 대응 전략</div>
+
+<div class="accordion">
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🔌 클라이언트 네트워크 끊김</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>감지:</strong> WebSocket ping/pong timeout (10초)<br>
+      <strong>대응:</strong><br>
+      1. 서버: 세션 "SUSPENDED" 상태로 전환, 30초 타이머 시작<br>
+      2. Agent: 캡처 일시정지 (CPU/대역폭 절약)<br>
+      3. Client: Exponential Backoff 재연결 (1s → 2s → 4s → 8s → max 30s)<br>
+      4. 재연결 성공: 기존 sessionId로 세션 복구, Agent 캡처 재시작<br>
+      5. 30초 타임아웃: 세션 종료, 리소스 정리
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>💥 서버 인스턴스 다운</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>감지:</strong> Nginx health check 실패 (3회 연속)<br>
+      <strong>대응:</strong><br>
+      1. Nginx: 다운된 인스턴스를 업스트림에서 제거<br>
+      2. Client/Agent: WS 끊김 감지 → 재연결 시 Nginx가 살아있는 서버로 라우팅<br>
+      3. 세션 상태는 Redis에 있으므로 다른 서버에서 복구 가능<br>
+      4. 복구 실패 시: 새 세션 생성으로 폴백<br><br>
+      <strong>핵심:</strong> 세션 상태가 서버 메모리가 아닌 Redis에 있기 때문에 가능
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🌊 백프레셔 (Backpressure)</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상황:</strong> Client의 네트워크가 느려서 프레임 소비 속도 < 생산 속도<br>
+      <strong>대응:</strong><br>
+      1. 서버: Client WS 송신 버퍼 크기 모니터링<br>
+      2. 버퍼 > 임계값(500KB): Agent에게 <code>QUALITY_CHANGE</code> 메시지 (FPS↓, Quality↓)<br>
+      3. 버퍼 > 위험값(2MB): 최신 프레임만 유지, 중간 프레임 드롭<br>
+      4. 버퍼 정상화: 점진적 품질 복구<br><br>
+      <strong>핵심 원칙:</strong> "늦은 프레임보다 빠른 프레임이 낫다" — 항상 최신 프레임 우선
+    </div></div>
+  </div>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v3 WebRTC 아키텍처                    -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v3-arch">
+<h1><span class="accent">v3</span> WebRTC 아키텍처</h1>
+<div class="subtitle">Phase 3 — P2P 직접 연결 + TURN 서버 폴백. 서버 비용을 극적으로 절감합니다.</div>
+
+<div class="phase-header" style="background:rgba(247,140,108,0.04);border-color:rgba(247,140,108,0.2);">
+  <h3 style="color:var(--orange);">🎯 v3 목표</h3>
+  <p>가능하면 P2P로 서버를 거치지 않고 직접 연결. 불가능할 때만 TURN 서버로 폴백.</p>
+</div>
+
+<h2>왜 WebRTC인가?</h2>
+<div class="card-grid">
+  <div class="card">
+    <div class="card-icon">💰</div>
+    <h4 style="color:var(--cyan);">서버 비용 절감</h4>
+    <p>P2P 성공 시 서버는 시그널링만 → 대역폭 비용 0에 가까움. v1의 800Mbps → 거의 0.</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">⚡</div>
+    <h4 style="color:var(--yellow);">지연 시간 감소</h4>
+    <p>서버를 거치지 않으므로 RTT가 절반으로. 100ms → 50ms 이하 가능.</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">🔒</div>
+    <h4 style="color:var(--green);">End-to-End 보안</h4>
+    <p>DTLS-SRTP로 암호화. 서버도 데이터 내용을 볼 수 없음.</p>
+  </div>
+  <div class="card">
+    <div class="card-icon">🌐</div>
+    <h4 style="color:var(--blue);">NAT 통과</h4>
+    <p>ICE 프레임워크가 STUN/TURN을 활용하여 NAT 뒤의 기기도 P2P 가능.</p>
+  </div>
+</div>
+
+<h2>v3에서의 Spring Boot 역할 변화</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>역할</th><th>v1 (Relay)</th><th>v3 (WebRTC)</th></tr>
+  <tr><td>화면 데이터 중계</td><td>✅ 모든 프레임 경유</td><td>❌ P2P로 직접 전송</td></tr>
+  <tr><td>입력 데이터 중계</td><td>✅ 모든 입력 경유</td><td>❌ DataChannel로 직접</td></tr>
+  <tr><td>인증/세션 관리</td><td>✅</td><td>✅ (변함없음)</td></tr>
+  <tr><td>시그널링</td><td>—</td><td>✅ SDP/ICE 교환 중계</td></tr>
+  <tr><td>TURN 크리덴셜 발급</td><td>—</td><td>✅ 시간제한 임시 자격증명</td></tr>
+  <tr><td>서버 부하</td><td>🔴 매우 높음</td><td>🟢 매우 낮음</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v3 시그널링 서버                      -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v3-signaling">
+<h1><span class="accent">v3</span> 시그널링 서버</h1>
+<div class="subtitle">WebRTC의 P2P 연결을 "중매"하는 Spring Boot 시그널링 서버 설계</div>
+
+<h2>시그널링이란?</h2>
+<p>WebRTC는 P2P이지만, 처음 연결을 맺으려면 상대방의 네트워크 정보를 알아야 합니다. 이 정보를 교환해주는 게 시그널링 서버입니다. 전화로 비유하면 "전화번호부"와 같은 역할이에요.</p>
+
+<h2>시그널링 메시지 타입</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    signaling-messages.json
+  </div>
+  <pre><span class="cm">// 1. Client → Server: "이 기기에 P2P 연결하고 싶어"</span>
+{ <span class="str">"type"</span>: <span class="str">"REQUEST_P2P"</span>, <span class="str">"deviceId"</span>: <span class="str">"device-123"</span> }
+
+<span class="cm">// 2. Server → Agent: "P2P 준비해라, TURN 서버 정보도 줄게"</span>
+{
+  <span class="str">"type"</span>: <span class="str">"PREPARE_P2P"</span>,
+  <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span>,
+  <span class="str">"iceServers"</span>: [
+    { <span class="str">"urls"</span>: <span class="str">"stun:stun.l.google.com:19302"</span> },
+    { <span class="str">"urls"</span>: <span class="str">"turn:turn.remotelink.io:3478"</span>,
+      <span class="str">"username"</span>: <span class="str">"temp-user-1711234567"</span>,
+      <span class="str">"credential"</span>: <span class="str">"hmac-generated-password"</span> }
+  ]
+}
+
+<span class="cm">// 3. Agent → Server → Client: SDP Offer</span>
+{
+  <span class="str">"type"</span>: <span class="str">"SDP_OFFER"</span>,
+  <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span>,
+  <span class="str">"sdp"</span>: <span class="str">"v=0\r\no=- 123456 2 IN IP4 127.0.0.1\r\n..."</span>
+}
+
+<span class="cm">// 4. Client → Server → Agent: SDP Answer</span>
+{ <span class="str">"type"</span>: <span class="str">"SDP_ANSWER"</span>, <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span>, <span class="str">"sdp"</span>: <span class="str">"..."</span> }
+
+<span class="cm">// 5. 양방향: ICE Candidate 교환 (여러 번 반복)</span>
+{
+  <span class="str">"type"</span>: <span class="str">"ICE_CANDIDATE"</span>,
+  <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span>,
+  <span class="str">"candidate"</span>: <span class="str">"candidate:1 1 udp 2122260223 192.168.1.5 50000 typ host"</span>
+}
+
+<span class="cm">// 6. 연결 결과</span>
+{ <span class="str">"type"</span>: <span class="str">"P2P_CONNECTED"</span>, <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span> }
+{ <span class="str">"type"</span>: <span class="str">"P2P_FAILED"</span>, <span class="str">"sessionId"</span>: <span class="str">"sess-abc"</span>, <span class="str">"fallback"</span>: <span class="str">"TURN"</span> }</pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v3 TURN 서버                         -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v3-turn">
+<h1><span class="accent">v3</span> TURN 서버</h1>
+<div class="subtitle">P2P 실패 시의 안전망 — coturn 기반 TURN 서버 구축</div>
+
+<h2>STUN vs TURN — 차이 이해</h2>
+<div class="diagram">
+  <div class="diagram-title">STUN: "내 공인 IP가 뭐지?" / TURN: "나 대신 전달해줘"</div>
+  <pre>
+<span class="c5">STUN (Session Traversal Utilities for NAT)</span>
+<span class="dim">──────────────────────────────────────────</span>
+📱 ──"내 공인 IP?"──► <span class="c5">STUN Server</span> ──"너의 IP는 203.0.113.5:4567"──► 📱
+<span class="dim">역할: 공인 IP/포트 확인만. 데이터 중계 안함. 무료(Google 제공).</span>
+
+
+<span class="c3">TURN (Traversal Using Relays around NAT)</span>
+<span class="dim">──────────────────────────────────────────</span>
+📱 ══데이터══► <span class="c3">TURN Server</span> ══데이터══► 🖥️
+<span class="dim">역할: 실제 데이터를 중계. P2P 완전 실패 시 최후의 수단.</span>
+<span class="dim">비용 발생 (대역폭). 자체 구축 필요.</span>
+  </pre>
+</div>
+
+<h2>coturn 설치 및 설정</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    turnserver.conf (coturn 핵심 설정)
+  </div>
+  <pre><span class="cm"># 기본 설정</span>
+<span class="fn">listening-port</span>=<span class="num">3478</span>
+<span class="fn">tls-listening-port</span>=<span class="num">5349</span>
+<span class="fn">realm</span>=<span class="str">remotelink.io</span>
+<span class="fn">server-name</span>=<span class="str">turn.remotelink.io</span>
+
+<span class="cm"># 보안: 시간제한 자격증명 (Spring Boot에서 HMAC으로 생성)</span>
+<span class="fn">use-auth-secret</span>
+<span class="fn">static-auth-secret</span>=<span class="str">YOUR_SHARED_SECRET_WITH_SPRING_BOOT</span>
+
+<span class="cm"># 네트워크</span>
+<span class="fn">external-ip</span>=<span class="str">203.0.113.10</span>      <span class="cm"># TURN 서버 공인 IP</span>
+<span class="fn">relay-ip</span>=<span class="str">203.0.113.10</span>
+
+<span class="cm"># 포트 범위 (방화벽에서 이 범위 열어야 함)</span>
+<span class="fn">min-port</span>=<span class="num">49152</span>
+<span class="fn">max-port</span>=<span class="num">65535</span>
+
+<span class="cm"># 보안 강화</span>
+<span class="fn">no-multicast-peers</span>
+<span class="fn">no-tcp-relay</span>                   <span class="cm"># UDP만 릴레이 (성능)</span>
+<span class="fn">denied-peer-ip</span>=<span class="str">10.0.0.0-10.255.255.255</span>  <span class="cm"># 내부망 접근 차단</span>
+
+<span class="cm"># 로깅</span>
+<span class="fn">log-file</span>=<span class="str">/var/log/turnserver.log</span>
+<span class="fn">verbose</span></pre>
+</div>
+
+<h2>Spring Boot에서 TURN 자격증명 생성</h2>
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    TurnCredentialService.java
+  </div>
+  <pre><span class="ann">@Service</span>
+<span class="kw">public class</span> <span class="type">TurnCredentialService</span> {
+    <span class="ann">@Value</span>(<span class="str">"${turn.secret}"</span>)
+    <span class="kw">private</span> String sharedSecret;  <span class="cm">// coturn과 동일한 시크릿</span>
+
+    <span class="kw">public</span> <span class="type">TurnCredential</span> <span class="fn">generate</span>(String userId) {
+        <span class="cm">// 임시 사용자명: 만료시간:사용자ID</span>
+        <span class="kw">long</span> expiry = System.currentTimeMillis() / <span class="num">1000</span> + <span class="num">86400</span>; <span class="cm">// 24시간</span>
+        String username = expiry + <span class="str">":"</span> + userId;
+
+        <span class="cm">// HMAC-SHA1로 비밀번호 생성 (coturn 표준)</span>
+        String password = <span class="fn">hmacSha1</span>(username, sharedSecret);
+
+        <span class="kw">return new</span> <span class="type">TurnCredential</span>(
+            <span class="str">"turn:turn.remotelink.io:3478"</span>,
+            username,
+            password
+        );
+    }
+}</pre>
+</div>
+
+<div class="callout callout-important">
+  <div class="callout-title">🔒 보안 핵심</div>
+  TURN 자격증명은 시간제한(time-limited)이어야 합니다. 영구 자격증명은 누군가 탈취하면 TURN 서버를 무한 중계로 악용할 수 있습니다. coturn의 <code>use-auth-secret</code> + Spring Boot의 HMAC 생성이 이 문제를 해결합니다.
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v3 P2P 연결 흐름                      -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v3-flow">
+<h1><span class="accent">v3</span> P2P 연결 흐름</h1>
+<div class="subtitle">WebRTC 연결이 수립되는 전체 과정 — 12단계를 순서대로</div>
+
+<div class="diagram">
+  <div class="diagram-title">WebRTC P2P 연결 수립 시퀀스</div>
+  <pre>
+ <span class="c4">📱 Browser</span>              <span class="c1">🌐 Spring Boot</span>             <span class="c2">🖥️ PC Agent</span>
+     │                        │                          │
+     │  <span class="num">①</span> REQUEST_P2P         │                          │
+     │───────────────────────►│                          │
+     │                        │  <span class="num">②</span> PREPARE_P2P            │
+     │                        │  (iceServers 포함)        │
+     │                        │─────────────────────────►│
+     │                        │                          │
+     │                        │  <span class="num">③</span> Agent: PeerConnection  │
+     │                        │     생성 + Offer 만들기    │
+     │                        │                          │
+     │                        │  <span class="num">④</span> SDP_OFFER             │
+     │                        │◄─────────────────────────│
+     │  <span class="num">⑤</span> SDP_OFFER           │                          │
+     │◄───────────────────────│                          │
+     │                        │                          │
+     │  <span class="num">⑥</span> Browser:            │                          │
+     │  PeerConnection 생성    │                          │
+     │  + Answer 만들기        │                          │
+     │                        │                          │
+     │  <span class="num">⑦</span> SDP_ANSWER          │                          │
+     │───────────────────────►│  <span class="num">⑧</span> SDP_ANSWER             │
+     │                        │─────────────────────────►│
+     │                        │                          │
+     │  <span class="num">⑨</span> ICE_CANDIDATE (반복) │                          │
+     │◄──────────────────────►│◄────────────────────────►│
+     │                        │                          │
+     │       <span class="c5">⑩ P2P 연결 시도 (ICE Connectivity Check)</span>       │
+     │◄ ─ ─ ─ ─ ─ ─ ─ <span class="c5">STUN/TURN</span> ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─►│
+     │                        │                          │
+     │  <span class="num">⑪</span> P2P_CONNECTED       │                          │
+     │───────────────────────►│                          │
+     │                        │                          │
+     │  ═══════ <span class="c5">P2P 데이터 채널 (화면+입력)</span> ════════════════│
+     │◄═══════════════════════════════════════════════════│
+     │                        │                          │
+     │      <span class="dim">Server는 더 이상 데이터 중계하지 않음</span>              │
+  </pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: v3 Hybrid Fallback                   -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-v3-hybrid">
+<h1><span class="accent">v3</span> Hybrid Fallback</h1>
+<div class="subtitle">P2P → TURN → Relay 3단계 폴백 전략</div>
+
+<div class="diagram">
+  <div class="diagram-title">연결 전략 우선순위</div>
+  <pre>
+<span class="c5">① P2P Direct (최우선)</span>
+<span class="dim">─────────────────────────</span>
+📱 ◄══════════════════════════► 🖥️
+<span class="dim">조건: 양쪽 NAT가 P2P 허용 (Full Cone, Restricted Cone)</span>
+<span class="dim">장점: 최저 지연, 서버 비용 0</span>
+
+         <span class="dim">│ 실패 시 ▼</span>
+
+<span class="c3">② TURN Relay (차선)</span>
+<span class="dim">─────────────────────────</span>
+📱 ══► <span class="c3">TURN Server</span> ══► 🖥️
+<span class="dim">조건: P2P 실패 (Symmetric NAT 등)</span>
+<span class="dim">장점: WebRTC 유지 (DTLS 암호화), Spring Boot 부하 없음</span>
+
+         <span class="dim">│ TURN도 실패 시 ▼</span>
+
+<span class="c7">③ WebSocket Relay (최후)</span>
+<span class="dim">─────────────────────────</span>
+📱 ══► <span class="c1">Spring Boot</span> ══► 🖥️
+<span class="dim">조건: TURN 서버 장애 또는 극단적 네트워크 환경</span>
+<span class="dim">장점: 항상 동작 (v1 방식으로 폴백)</span>
+  </pre>
+</div>
+
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    ConnectionStrategy.java (폴백 로직)
+  </div>
+  <pre><span class="ann">@Service</span>
+<span class="kw">public class</span> <span class="type">ConnectionStrategyService</span> {
+
+    <span class="kw">public</span> <span class="type">ConnectionResult</span> <span class="fn">establishConnection</span>(String sessionId) {
+        <span class="cm">// 1단계: P2P 시도 (타임아웃 10초)</span>
+        <span class="type">Optional</span>&lt;<span class="type">P2PConnection</span>&gt; p2p = <span class="fn">attemptP2P</span>(sessionId, Duration.ofSeconds(<span class="num">10</span>));
+
+        <span class="kw">if</span> (p2p.isPresent()) {
+            metrics.<span class="fn">increment</span>(<span class="str">"connection.p2p.success"</span>);
+            <span class="kw">return</span> ConnectionResult.<span class="fn">p2p</span>(p2p.get());
+        }
+
+        log.warn(<span class="str">"P2P failed for session {}, falling back to TURN"</span>, sessionId);
+
+        <span class="cm">// 2단계: TURN 폴백 (ICE가 자동으로 TURN candidate 사용)</span>
+        <span class="cm">// → WebRTC의 ICE 프레임워크가 자동으로 처리</span>
+        <span class="cm">// → TURN candidate가 iceServers에 포함되어 있으므로</span>
+        <span class="cm">// → P2P 실패 시 자동으로 TURN relay로 전환됨</span>
+
+        <span class="cm">// 3단계: WebRTC 자체가 완전 실패 시</span>
+        <span class="cm">// → P2P_FAILED 메시지를 받으면 v1 Relay 모드로 전환</span>
+        log.warn(<span class="str">"WebRTC failed for session {}, falling back to WS relay"</span>, sessionId);
+        metrics.<span class="fn">increment</span>(<span class="str">"connection.relay.fallback"</span>);
+        <span class="kw">return</span> ConnectionResult.<span class="fn">relay</span>(sessionId);
+    }
+}</pre>
+</div>
+
+<div class="callout callout-why">
+  <div class="callout-title">💡 면접 킬러 포인트</div>
+  "P2P 성공률은 약 80~85%입니다 (대부분의 가정용 NAT에서 가능). 나머지 15~20%가 TURN을 사용하게 되는데, 이것은 v1 대비 서버 대역폭 비용을 80% 이상 절감하는 효과가 있습니다. 또한 TURN마저 실패할 경우 v1의 WebSocket Relay로 폴백하므로 100% 연결을 보장합니다."
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 보안 설계                             -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-security">
+<h1><span class="accent">보안</span> 설계</h1>
+<div class="subtitle">원격 접속 서비스에서 보안은 선택이 아닌 필수입니다.</div>
+
+<div class="table-wrap">
+<table>
+  <tr><th>위협</th><th>대응</th><th>구현</th></tr>
+  <tr><td>인증 정보 탈취</td><td>JWT + BCrypt + HTTPS</td><td>Access 15분, Refresh 7일, 단일 기기</td></tr>
+  <tr><td>WebSocket 하이재킹</td><td>WS 연결 시 JWT 검증</td><td>첫 메시지에 토큰, 서버에서 검증 후 세션 매핑</td></tr>
+  <tr><td>MITM 공격</td><td>TLS 1.2+ 강제</td><td>Nginx SSL termination, HSTS 헤더</td></tr>
+  <tr><td>TURN 서버 남용</td><td>시간제한 자격증명</td><td>HMAC-SHA1, 24시간 만료, 세션당 발급</td></tr>
+  <tr><td>Agent 위장</td><td>Device Token + 기기 핑거프린트</td><td>등록 시 OS/하드웨어 정보 저장, 불일치 시 차단</td></tr>
+  <tr><td>브루트포스 로그인</td><td>Rate Limiting</td><td>Redis 기반: IP당 5회/분, 계정당 10회/시</td></tr>
+  <tr><td>세션 스니핑</td><td>E2E 암호화 (v3)</td><td>WebRTC DTLS-SRTP, 서버도 내용 열람 불가</td></tr>
+  <tr><td>입력 인젝션</td><td>입력값 검증</td><td>좌표 범위 체크, 키코드 화이트리스트</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 테스트 전략                           -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-testing">
+<h1><span class="accent">테스트</span> 전략</h1>
+<div class="subtitle">5년차 포트폴리오라면 "테스트 코드 없음"은 감점 요소입니다.</div>
+
+<div class="table-wrap">
+<table>
+  <tr><th>레벨</th><th>대상</th><th>도구</th><th>예시</th></tr>
+  <tr><td>Unit</td><td>서비스 로직</td><td>JUnit 5 + Mockito</td><td>SessionService, TurnCredentialService</td></tr>
+  <tr><td>Integration</td><td>API + DB</td><td>@SpringBootTest + TestContainers</td><td>기기 등록 → 세션 생성 → 종료 플로우</td></tr>
+  <tr><td>WebSocket</td><td>WS 연결/메시지</td><td>Spring WebSocket Test Client</td><td>Agent 연결 → Client 연결 → 프레임 중계 검증</td></tr>
+  <tr><td>부하 테스트</td><td>동시 세션</td><td>Gatling / k6</td><td>50 WS 연결 동시, 메모리/지연 시간 측정</td></tr>
+  <tr><td>E2E</td><td>전체 플로우</td><td>Playwright + 실제 Agent</td><td>브라우저에서 접속 → 마우스 클릭 → 화면 변경 확인</td></tr>
+</table>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: 배포 아키텍처                         -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-deploy">
+<h1><span class="accent">배포</span> 아키텍처</h1>
+<div class="subtitle">Docker Compose (개발) → Docker + Nginx (운영)</div>
+
+<div class="codeblock">
+  <div class="codeblock-header">
+    <div class="codeblock-dots">
+      <span style="background:#ff5f57"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#28c840"></span>
+    </div>
+    docker-compose.yml
+  </div>
+  <pre><span class="fn">version</span>: <span class="str">'3.8'</span>
+<span class="fn">services</span>:
+  <span class="c1">server</span>:
+    <span class="fn">build</span>: ./server
+    <span class="fn">ports</span>: [<span class="str">"8080:8080"</span>]
+    <span class="fn">depends_on</span>: [mysql, redis]
+    <span class="fn">environment</span>:
+      <span class="fn">SPRING_DATASOURCE_URL</span>: <span class="str">jdbc:mysql://mysql:3306/remotelink</span>
+      <span class="fn">SPRING_REDIS_HOST</span>: <span class="str">redis</span>
+      <span class="fn">JWT_SECRET</span>: <span class="str">${JWT_SECRET}</span>
+      <span class="fn">TURN_SECRET</span>: <span class="str">${TURN_SECRET}</span>
+
+  <span class="c6">mysql</span>:
+    <span class="fn">image</span>: <span class="str">mysql:8.0</span>
+    <span class="fn">volumes</span>: [<span class="str">"mysql-data:/var/lib/mysql"</span>]
+    <span class="fn">environment</span>:
+      <span class="fn">MYSQL_DATABASE</span>: <span class="str">remotelink</span>
+      <span class="fn">MYSQL_ROOT_PASSWORD</span>: <span class="str">${DB_PASSWORD}</span>
+
+  <span class="c7">redis</span>:
+    <span class="fn">image</span>: <span class="str">redis:7-alpine</span>
+    <span class="fn">ports</span>: [<span class="str">"6379:6379"</span>]
+
+  <span class="c3">turn</span>:
+    <span class="fn">image</span>: <span class="str">coturn/coturn:latest</span>
+    <span class="fn">network_mode</span>: <span class="str">host</span>           <span class="cm"># UDP 성능을 위해 host 네트워크</span>
+    <span class="fn">volumes</span>: [<span class="str">"./turnserver.conf:/etc/turnserver.conf"</span>]
+
+  <span class="c5">nginx</span>:
+    <span class="fn">image</span>: <span class="str">nginx:alpine</span>
+    <span class="fn">ports</span>: [<span class="str">"443:443"</span>]
+    <span class="fn">volumes</span>:
+      - <span class="str">./nginx.conf:/etc/nginx/nginx.conf</span>
+      - <span class="str">./certs:/etc/nginx/certs</span>      <span class="cm"># Let's Encrypt</span>
+
+  <span class="c3">prometheus</span>:
+    <span class="fn">image</span>: <span class="str">prom/prometheus</span>
+    <span class="fn">volumes</span>: [<span class="str">"./prometheus.yml:/etc/prometheus/prometheus.yml"</span>]
+
+  <span class="c3">grafana</span>:
+    <span class="fn">image</span>: <span class="str">grafana/grafana</span>
+    <span class="fn">ports</span>: [<span class="str">"3000:3000"</span>]</pre>
+</div>
+</div>
+
+<!-- ════════════════════════════════════════════ -->
+<!-- SECTION: ADR                                  -->
+<!-- ════════════════════════════════════════════ -->
+<div class="section" id="sec-adr">
+<h1><span class="accent">ADR</span> 아키텍처 의사결정 기록</h1>
+<div class="subtitle">Architecture Decision Records — 모든 설계 판단의 "왜"를 기록합니다. 이것이 시니어의 증거입니다.</div>
+
+<div class="accordion">
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>ADR-001: Raw WebSocket vs STOMP</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상태:</strong> 승인됨<br>
+      <strong>결정:</strong> Raw WebSocket 사용, STOMP 미사용<br>
+      <strong>이유:</strong> 바이너리 프레임(JPEG)을 초당 20~30개 중계해야 함. STOMP는 텍스트 기반 프레이밍 오버헤드가 있어 지연 시간에 영향. Raw WS는 바이너리를 그대로 포워딩(zero-copy에 가까움) 가능.<br>
+      <strong>트레이드오프:</strong> 메시지 라우팅, 토픽 구독 등을 직접 구현해야 함. 하지만 우리 유스케이스는 1:1 세션이므로 복잡한 라우팅이 불필요.<br>
+      <strong>대안:</strong> gRPC streaming — 강력하지만 브라우저 지원이 제한적(grpc-web 필요).
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>ADR-002: 세션 상태 저장소 — Redis vs 인메모리</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상태:</strong> 승인됨<br>
+      <strong>결정:</strong> Redis에 세션 상태 저장<br>
+      <strong>이유:</strong> 1) v2에서 다중 서버 확장 시 세션 공유 필요 2) 서버 재시작/다운 시 세션 복구 가능 3) TTL로 좀비 세션 자동 정리<br>
+      <strong>트레이드오프:</strong> Redis 의존성 추가, 네트워크 홉 1회 증가 (~0.5ms). 하지만 세션 조회는 O(1)이고, 서버 간 상태 공유 이점이 훨씬 큼.<br>
+      <strong>대안:</strong> Hazelcast 임베디드 캐시 — 별도 인프라 불필요하지만 클러스터 관리 복잡도 증가.
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>ADR-003: 화면 인코딩 — JPEG vs WebP vs H.264</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상태:</strong> 승인됨 (v1: JPEG, v3: 선택적 H.264)<br>
+      <strong>결정:</strong> v1에서는 JPEG, v3에서 WebRTC MediaStream(H.264) 도입<br>
+      <strong>이유:</strong> JPEG는 Java ImageIO로 인코딩이 간단하고 모든 브라우저에서 디코딩 가능. v1 MVP에 적합. H.264는 프레임 간 압축으로 대역폭 70%+ 절약이 가능하지만 네이티브 인코더(FFmpeg) 필요.<br>
+      <strong>트레이드오프:</strong> JPEG는 프레임 간 중복 데이터를 매번 전송(비효율). 하지만 v1의 목표인 "빠른 구현"에는 최적. v3에서 WebRTC의 MediaStream을 사용하면 브라우저 내장 H.264 디코더를 활용 가능.<br>
+      <strong>측정:</strong> 1920×1080 JPEG(q=70) ≈ 80KB/frame × 20fps = 1.6MB/s. H.264 동일 화질 ≈ 0.3MB/s.
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>ADR-004: P2P 프레임워크 — WebRTC vs 자체 UDP 홀펀칭</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상태:</strong> 승인됨<br>
+      <strong>결정:</strong> WebRTC 사용<br>
+      <strong>이유:</strong> 1) 브라우저 네이티브 지원 (별도 플러그인 불필요) 2) ICE/STUN/TURN 프레임워크 내장 3) DTLS-SRTP 암호화 내장 4) NAT 통과 로직을 직접 구현할 필요 없음<br>
+      <strong>트레이드오프:</strong> Agent 측에서 Java로 WebRTC를 구현해야 함 (webrtc-java 라이브러리 또는 네이티브 바인딩). 자체 UDP 홀펀칭은 더 가볍지만, TURN 폴백, 암호화, ICE를 모두 직접 구현해야 해서 개발 비용이 훨씬 높음.
+    </div></div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>ADR-005: TURN 서버 — coturn 자체 호스팅 vs Twilio/Xirsys</span>
+      <span class="acc-arrow">▼</span>
+    </div>
+    <div class="acc-body"><div class="acc-inner">
+      <strong>상태:</strong> 승인됨<br>
+      <strong>결정:</strong> coturn 자체 호스팅<br>
+      <strong>이유:</strong> 1) 포트폴리오 목적 — TURN 서버를 직접 구축/운영한 경험이 차별화 포인트 2) 비용 — Twilio TURN은 GB당 $0.40, 자체 호스팅은 서버 비용만 3) 학습 — NAT 통과, STUN/TURN 프로토콜을 깊이 이해 가능<br>
+      <strong>트레이드오프:</strong> 운영 부담(모니터링, 업데이트), 글로벌 분산 배포 어려움. 프로덕션 서비스라면 Twilio 같은 매니지드 서비스가 더 적합할 수 있음.<br>
+      <strong>대안:</strong> Twilio Network Traversal — 글로벌 TURN 인프라, 사용한 만큼 비용.
+    </div></div>
+  </div>
+</div>
+</div>
+
+</div>
+</div>
+
+</div>
+
+<script>
+// Navigation
+document.querySelectorAll('.nav-link').forEach(link => {
+  link.addEventListener('click', () => {
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    link.classList.add('active');
+    const sectionId = 'sec-' + link.dataset.section;
+    document.getElementById(sectionId).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+});
+
+// Accordion
+function toggleAcc(header) {
+  const item = header.parentElement;
+  const wasOpen = item.classList.contains('open');
+  // Close siblings
+  item.parentElement.querySelectorAll('.acc-item').forEach(i => i.classList.remove('open'));
+  if (!wasOpen) item.classList.add('open');
+}
+</script>
+</body>
+</html>
